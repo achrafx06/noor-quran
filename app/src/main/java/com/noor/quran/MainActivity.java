@@ -206,7 +206,7 @@ public class MainActivity extends Activity {
         );
 
         TextView count=text(
-            "114 سورة  •  6236 آية  •  604 صفحة",16,green
+            "114 سورة  •  6236 آية",16,green
         );
         LinearLayout.LayoutParams cp=
             new LinearLayout.LayoutParams(-1,-2);
@@ -318,7 +318,7 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v->showSurahs());
 
         TextView title=text(
-            "صفحة "+page+" من 604",22,green
+            "صفحة "+page,22,green
         );
         main.addView(title);
 
@@ -330,36 +330,46 @@ public class MainActivity extends Activity {
         int lastSurah=-1;
         int displayed=0;
 
-        for(Surah s:surahs) {
-            for(Verse verse:s.verses) {
+        for(Surah surah:surahs) {
+            StringBuilder paragraph=new StringBuilder();
+
+            for(Verse verse:surah.verses) {
                 boolean afterStart=
-                    compare(s.number,verse.number,
+                    compare(surah.number,verse.number,
                         start.surah,start.ayah)>=0;
 
                 boolean beforeEnd=end==null ||
-                    compare(s.number,verse.number,
+                    compare(surah.number,verse.number,
                         end.surah,end.ayah)<0;
 
                 if(afterStart && beforeEnd) {
-                    if(lastSurah!=s.number) {
+                    if(lastSurah!=-1 && lastSurah!=surah.number) {
                         TextView heading=text(
-                            "سورة "+s.name,21,gold
+                            "سورة "+surah.name,21,gold
                         );
                         heading.setPadding(4,15,4,10);
                         content.addView(heading);
-                        lastSurah=s.number;
                     }
 
-                    TextView ayah=text(verse.text,24,green);
-                    ayah.setPadding(7,12,7,5);
-                    content.addView(ayah);
+                    paragraph.append(verse.text)
+                        .append("  ۞")
+                        .append(verse.number)
+                        .append("۞  ");
 
-                    TextView number=text(
-                        "۞ "+verse.number+" ۞",14,gold
-                    );
-                    content.addView(number);
+                    lastSurah=surah.number;
                     displayed++;
                 }
+            }
+
+            if(paragraph.length()>0) {
+                TextView ayat=text(
+                    paragraph.toString(),24,green
+                );
+                ayat.setGravity(Gravity.RIGHT);
+                ayat.setTextDirection(View.TEXT_DIRECTION_RTL);
+                ayat.setLineSpacing(12,1.15f);
+                ayat.setPadding(7,12,7,18);
+                content.addView(ayat);
             }
         }
 
@@ -380,6 +390,46 @@ public class MainActivity extends Activity {
         ));
 
         setContentView(whole);
+
+        // إخفاء أدوات القراءة حتى يضغط المستخدم على الشاشة
+        side.setVisibility(View.GONE);
+
+        final float[] touchStart = new float[2];
+
+        View.OnTouchListener readingTouch =
+            new View.OnTouchListener() {
+                @Override
+                public boolean onTouch(View v, android.view.MotionEvent event) {
+                    if(event.getAction()==MotionEvent.ACTION_DOWN) {
+                        touchStart[0]=event.getX();
+                        touchStart[1]=event.getY();
+                        return false;
+                    }
+
+                    if(event.getAction()==MotionEvent.ACTION_UP) {
+                        float dx=event.getX()-touchStart[0];
+                        float dy=event.getY()-touchStart[1];
+
+                        if(Math.abs(dx)>80 && Math.abs(dx)>Math.abs(dy)) {
+                            if(dx<0) {
+                                if(page<604) goToPage(page+1);
+                            } else {
+                                if(page>1) goToPage(page-1);
+                            }
+                        } else if(Math.abs(dx)<20 && Math.abs(dy)<20) {
+                            side.setVisibility(
+                                side.getVisibility()==View.VISIBLE
+                                    ? View.GONE : View.VISIBLE
+                            );
+                        }
+                    }
+                    return false;
+                }
+            };
+
+        scroll.setOnTouchListener(readingTouch);
+        content.setOnTouchListener(readingTouch);
+
 
         save.setOnClickListener(v->{
             prefs.edit().putInt("page",page).apply();
@@ -418,7 +468,7 @@ public class MainActivity extends Activity {
     void pageDialog(int current) {
         EditText input=new EditText(this);
         input.setInputType(2);
-        input.setHint("رقم الصفحة من 1 إلى 604");
+        input.setHint("رقم الصفحة");
         input.setText(String.valueOf(current));
 
         new AlertDialog.Builder(this)
