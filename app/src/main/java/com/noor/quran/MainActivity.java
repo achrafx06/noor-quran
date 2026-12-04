@@ -313,6 +313,12 @@ public class MainActivity extends Activity {
 
                 loadPageLayout(page,content);
 
+        scroll.addView(content);
+        main.addView(scroll,new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,0,1
+        ));
+
+
         
 
         LinearLayout toolbar=new LinearLayout(this);
@@ -380,9 +386,9 @@ public class MainActivity extends Activity {
                     float dy=e.getY()-down[1];
 
                     if(Math.abs(dx)>75 && Math.abs(dx)>Math.abs(dy)) {
-                        if(dx<0 && page<604) {
+                        if(dx>0 && page<604) {
                             goToPage(page+1);
-                        } else if(dx>0 && page>1) {
+                        } else if(dx<0 && page>1) {
                             goToPage(page-1);
                         }
                         return true;
