@@ -371,9 +371,11 @@ public class MainActivity extends Activity {
 
         index.setOnClickListener(v->showSurahs());
 
-        final float[] down={0,0};
 
-        View.OnTouchListener swipe=new View.OnTouchListener() {
+        final float[] down={0,0};
+        final boolean[] controlsShown={true};
+
+        View.OnTouchListener pageTouch=new View.OnTouchListener() {
             public boolean onTouch(View v, MotionEvent e) {
                 if(e.getAction()==MotionEvent.ACTION_DOWN) {
                     down[0]=e.getX();
@@ -386,20 +388,21 @@ public class MainActivity extends Activity {
                     float dy=e.getY()-down[1];
 
                     if(Math.abs(dx)>75 && Math.abs(dx)>Math.abs(dy)) {
-                        if(dx>0 && page<604) {
-                            goToPage(page+1);
-                        } else if(dx<0 && page>1) {
-                            goToPage(page-1);
-                        }
-                        return true;
+                        if(dx>0 && page<604) goToPage(page+1);
+                        else if(dx<0 && page>1) goToPage(page-1);
+                    } else if(Math.abs(dx)<20 && Math.abs(dy)<20) {
+                        controlsShown[0]=!controlsShown[0];
+                        header.setVisibility(controlsShown[0] ? View.VISIBLE : View.GONE);
+                        toolbar.setVisibility(controlsShown[0] ? View.VISIBLE : View.GONE);
                     }
+                    return true;
                 }
                 return true;
             }
         };
 
-        scroll.setOnTouchListener(swipe);
-        content.setOnTouchListener(swipe);
+        scroll.setOnTouchListener(pageTouch);
+        content.setOnTouchListener(pageTouch);
 
         main.setTranslationX(90);
         main.setAlpha(0.45f);
@@ -412,6 +415,36 @@ public class MainActivity extends Activity {
     }
 
 
+
+    String westernDigits(String value) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c >= '٠' && c <= '٩')
+                c = (char)('0' + c - '٠');
+            else if (c >= '۰' && c <= '۹')
+                c = (char)('0' + c - '۰');
+            result.append(c);
+        }
+        return result.toString();
+    }
+
+    void addQuranTextRow(LinearLayout content, String value, int page, int pad) {
+        if (value.trim().isEmpty()) return;
+        TextView row = new TextView(this);
+        row.setText(westernDigits(value));
+        row.setGravity(Gravity.CENTER);
+        row.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        row.setTextDirection(View.TEXT_DIRECTION_RTL);
+        row.setIncludeFontPadding(false);
+        row.setTypeface(Typeface.SERIF);
+        row.setTextSize(page == 1 ? 30 : 29);
+        row.setTextColor(Color.rgb(20, 75, 48));
+        row.setLineSpacing(3, 1.08f);
+        row.setPadding(pad, pad * 2, pad, pad * 2);
+        content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
     void loadPageLayout(int page, LinearLayout content) {
         content.removeAllViews();
         content.setGravity(Gravity.CENTER_VERTICAL);
@@ -420,23 +453,36 @@ public class MainActivity extends Activity {
             String number = (page < 10 ? "00" : page < 100 ? "0" : "") + page;
             String file = "quran/layout/page-" + number + ".json";
 
-            java.io.InputStream in = getAssets().open(file);
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            InputStream in = getAssets().open(file);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             int count;
             while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
             in.close();
 
-            org.json.JSONObject data =
-                new org.json.JSONObject(new String(out.toByteArray(), "UTF-8"));
-            org.json.JSONArray lines = data.getJSONArray("lines");
-
+            JSONObject data = new JSONObject(new String(out.toByteArray(), "UTF-8"));
+            JSONArray lines = data.getJSONArray("lines");
             int pad = (int)(getResources().getDisplayMetrics().density * 5);
 
+            StringBuilder joinedVerses = new StringBuilder();
+
             for (int i = 0; i < lines.length(); i++) {
-                org.json.JSONObject line = lines.getJSONObject(i);
+                JSONObject line = lines.getJSONObject(i);
                 String type = line.optString("type", "text");
                 String value = line.optString("text", "");
+
+                if ("text".equals(type)) {
+                    if (!value.trim().isEmpty()) {
+                        if (joinedVerses.length() > 0) joinedVerses.append(" ");
+                        joinedVerses.append(value.trim());
+                    }
+                    continue;
+                }
+
+                if (joinedVerses.length() > 0) {
+                    addQuranTextRow(content, joinedVerses.toString(), page, pad);
+                    joinedVerses.setLength(0);
+                }
 
                 if ("basmala".equals(type)) {
                     value = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ";
@@ -444,7 +490,7 @@ public class MainActivity extends Activity {
                 if (value.trim().isEmpty()) continue;
 
                 TextView row = new TextView(this);
-                row.setText(value);
+                row.setText(westernDigits(value));
                 row.setGravity(Gravity.CENTER);
                 row.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 row.setTextDirection(View.TEXT_DIRECTION_RTL);
@@ -456,23 +502,17 @@ public class MainActivity extends Activity {
                     row.setTypeface(Typeface.SERIF, Typeface.BOLD);
                     row.setTextColor(Color.rgb(180, 135, 45));
                     row.setPadding(pad, pad * 2, pad, pad);
-                } else if ("basmala".equals(type)) {
+                } else {
                     row.setTextSize(23);
                     row.setTextColor(Color.rgb(15, 105, 65));
                     row.setPadding(pad, pad, pad, pad * 2);
-                } else {
-                    row.setTextSize(page == 1 ? 30 : 29);
-                    row.setTextColor(Color.rgb(20, 75, 48));
-                    row.setLineSpacing(3, 1.08f);
-                    row.setPadding(pad, pad * 2, pad, pad * 2);
                 }
 
-                row.setLayoutParams(new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ));
-                content.addView(row);
+                content.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
+
+            if (joinedVerses.length() > 0)
+                addQuranTextRow(content, joinedVerses.toString(), page, pad);
 
         } catch (Exception e) {
             TextView error = new TextView(this);
