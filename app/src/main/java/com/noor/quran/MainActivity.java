@@ -1,29 +1,33 @@
 package com.noor.quran;
 
-import android.app.Activity;
-import android.os.Bundle;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
-import android.view.View;
+import android.app.*;
+import android.os.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.view.*;
+import android.view.animation.*;
 import android.widget.*;
-import org.xmlpull.v1.XmlPullParser;
 import android.util.Xml;
-import java.util.ArrayList;
+import org.xmlpull.v1.XmlPullParser;
+import org.json.*;
+import java.util.*;
+import java.io.*;
 
 public class MainActivity extends Activity {
 
-    int green = Color.rgb(7,59,50);
-    int gold = Color.rgb(214,181,104);
-    int cream = Color.rgb(248,244,233);
+    int green=Color.rgb(7,59,50);
+    int gold=Color.rgb(214,181,104);
+    int cream=Color.rgb(248,244,233);
+    int dark=Color.rgb(16,42,37);
 
-    ArrayList<Surah> surahs = new ArrayList<>();
+    ArrayList<Surah> surahs=new ArrayList<>();
+    ArrayList<PageStart> pages=new ArrayList<>();
+    android.content.SharedPreferences prefs;
 
     static class Surah {
         String name;
         int number;
-        ArrayList<Verse> verses = new ArrayList<>();
+        ArrayList<Verse> verses=new ArrayList<>();
     }
 
     static class Verse {
@@ -31,167 +35,216 @@ public class MainActivity extends Activity {
         String text;
     }
 
-    GradientDrawable shape(int color, int radius) {
-        GradientDrawable d = new GradientDrawable();
+    static class PageStart {
+        int page,surah,ayah;
+        PageStart(int p,int s,int a) {
+            page=p; surah=s; ayah=a;
+        }
+    }
+
+    GradientDrawable shape(int color,int radius) {
+        GradientDrawable d=new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(radius);
         return d;
     }
 
-    TextView makeText(String value, int size, int color) {
-        TextView t = new TextView(this);
+    TextView text(String value,int size,int color) {
+        TextView t=new TextView(this);
         t.setText(value);
         t.setTextSize(size);
         t.setTextColor(color);
         t.setGravity(Gravity.CENTER);
-        t.setTypeface(Typeface.SERIF, Typeface.NORMAL);
+        t.setTypeface(Typeface.SERIF);
         return t;
     }
 
-    LinearLayout page() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(18,20,18,18);
-        root.setBackgroundColor(cream);
-        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        return root;
-    }
-
-    Button makeButton(String value) {
-        Button b = new Button(this);
+    Button button(String value) {
+        Button b=new Button(this);
         b.setText(value);
-        b.setTextSize(17);
+        b.setTextSize(15);
         b.setTextColor(green);
         b.setAllCaps(false);
-        b.setBackground(shape(Color.WHITE,20));
+        b.setBackground(shape(Color.WHITE,18));
         return b;
     }
 
+    LinearLayout vertical() {
+        LinearLayout l=new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(12,12,12,12);
+        l.setBackgroundColor(cream);
+        l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        return l;
+    }
+
+    void animate(View v) {
+        v.setAlpha(0f);
+        v.setTranslationY(28f);
+        v.animate().alpha(1f).translationY(0f)
+            .setDuration(400)
+            .setInterpolator(new DecelerateInterpolator())
+            .start();
+    }
+
+    String readAsset(String name) throws Exception {
+        InputStream in=getAssets().open(name);
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        byte[] buffer=new byte[4096];
+        int n;
+        while((n=in.read(buffer))!=-1) out.write(buffer,0,n);
+        in.close();
+        return out.toString("UTF-8");
+    }
+
     void loadQuran() throws Exception {
-        XmlPullParser parser = Xml.newPullParser();
+        XmlPullParser parser=Xml.newPullParser();
         parser.setInput(
-            getAssets().open("quran/quran-uthmani.xml"),
-            "UTF-8"
+            getAssets().open("quran/quran-uthmani.xml"),"UTF-8"
         );
 
-        Surah current = null;
+        Surah current=null;
         int event;
 
-        while ((event = parser.next()) != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG) {
-                String tag = parser.getName();
+        while((event=parser.next())!=XmlPullParser.END_DOCUMENT) {
+            if(event==XmlPullParser.START_TAG) {
+                String tag=parser.getName();
 
-                if ("sura".equals(tag)) {
-                    current = new Surah();
-                    current.number = Integer.parseInt(
+                if("sura".equals(tag)) {
+                    current=new Surah();
+                    current.number=Integer.parseInt(
                         parser.getAttributeValue(null,"index")
                     );
-                    current.name =
-                        parser.getAttributeValue(null,"name");
+                    current.name=parser.getAttributeValue(null,"name");
                     surahs.add(current);
-                }
-
-                else if ("aya".equals(tag) && current != null) {
-                    Verse v = new Verse();
-                    v.number = Integer.parseInt(
+                } else if("aya".equals(tag) && current!=null) {
+                    Verse v=new Verse();
+                    v.number=Integer.parseInt(
                         parser.getAttributeValue(null,"index")
                     );
-                    v.text =
-                        parser.getAttributeValue(null,"text");
+                    v.text=parser.getAttributeValue(null,"text");
                     current.verses.add(v);
                 }
             }
         }
     }
 
+    void loadPages() throws Exception {
+        JSONArray arr=new JSONArray(
+            readAsset("quran/page-map.json")
+        );
+
+        if(arr.length()!=604)
+            throw new Exception("خريطة الصفحات غير مكتملة");
+
+        for(int i=0;i<arr.length();i++) {
+            JSONObject o=arr.getJSONObject(i);
+            pages.add(new PageStart(
+                o.getInt("page"),
+                o.getInt("sura"),
+                o.getInt("aya")
+            ));
+        }
+    }
+
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+
+        getWindow().setStatusBarColor(green);
+        getWindow().setNavigationBarColor(green);
+
+        prefs=getSharedPreferences("noor_reading",MODE_PRIVATE);
 
         try {
             loadQuran();
+            loadPages();
             showHome();
-        } catch (Exception e) {
-            TextView error = makeText(
-                "حدث خطأ في تحميل المصحف: " + e.getMessage(),
-                16, Color.RED
+        } catch(Exception e) {
+            TextView error=text(
+                "تعذر تحميل بيانات المصحف:\n"+e.getMessage(),
+                16,Color.RED
             );
             setContentView(error);
         }
     }
 
     void showHome() {
-        LinearLayout root = page();
+        LinearLayout root=vertical();
 
-        TextView header = makeText(
-            "۞ نُورُ القُرآن ۞",30,gold
-        );
-        header.setBackground(shape(green,28));
-        header.setPadding(10,35,10,35);
+        TextView header=text("۞ نُورُ القُرآن ۞",30,gold);
+        header.setBackground(shape(green,26));
+        header.setPadding(8,35,8,35);
         root.addView(header);
 
-        TextView welcome = makeText(
+        TextView welcome=text(
             "السلام عليكم ورحمة الله",23,green
         );
-        LinearLayout.LayoutParams wp =
+        LinearLayout.LayoutParams wp=
             new LinearLayout.LayoutParams(-1,-2);
-        wp.topMargin = 35;
+        wp.topMargin=30;
         root.addView(welcome,wp);
 
-        TextView subtitle = makeText(
+        root.addView(text(
             "رفيقك في تلاوة القرآن الكريم",17,green
-        );
-        root.addView(subtitle);
+        ));
 
-        Button start = makeButton("📖  ابدأ القراءة");
-        LinearLayout.LayoutParams p =
-            new LinearLayout.LayoutParams(-1,65);
-        p.topMargin = 40;
+        Button start=button("📖 ابدأ القراءة");
+        LinearLayout.LayoutParams p=
+            new LinearLayout.LayoutParams(-1,62);
+        p.topMargin=35;
         root.addView(start,p);
-        start.setOnClickListener(v -> showSurahs());
+        start.setOnClickListener(v->showSurahs());
 
-        TextView count = makeText(
-            "114 سورة  •  6236 آية",16,green
+        Button resume=button("↩ متابعة آخر موضع قراءة");
+        LinearLayout.LayoutParams rp=
+            new LinearLayout.LayoutParams(-1,58);
+        rp.topMargin=12;
+        root.addView(resume,rp);
+        resume.setOnClickListener(v->
+            goToPage(prefs.getInt("page",1))
         );
-        LinearLayout.LayoutParams cp =
+
+        TextView count=text(
+            "114 سورة  •  6236 آية  •  604 صفحة",16,green
+        );
+        LinearLayout.LayoutParams cp=
             new LinearLayout.LayoutParams(-1,-2);
-        cp.topMargin = 25;
+        cp.topMargin=25;
         root.addView(count,cp);
 
         setContentView(root);
+        animate(header);
     }
 
     void showSurahs() {
-        LinearLayout root = page();
+        LinearLayout root=vertical();
 
-        Button back = makeButton("‹  الرئيسية");
+        Button back=button("‹ الرئيسية");
         root.addView(back);
-        back.setOnClickListener(v -> showHome());
+        back.setOnClickListener(v->showHome());
 
-        TextView title = makeText(
-            "فهرس السور",25,green
-        );
-        LinearLayout.LayoutParams tp =
-            new LinearLayout.LayoutParams(-1,-2);
-        tp.topMargin = 20;
-        root.addView(title,tp);
+        TextView title=text("فهرس السور",26,green);
+        root.addView(title);
 
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout list=vertical();
 
-        for (Surah s : surahs) {
-            Button b = makeButton(
-                s.number + "  •  " + s.name +
-                "     |     " + s.verses.size() + " آيات"
+        for(Surah s:surahs) {
+            Button b=button(
+                s.number+" • "+s.name+" | "+
+                s.verses.size()+" آيات"
             );
 
-            LinearLayout.LayoutParams bp =
-                new LinearLayout.LayoutParams(-1,62);
-            bp.topMargin = 8;
+            LinearLayout.LayoutParams bp=
+                new LinearLayout.LayoutParams(-1,60);
+            bp.topMargin=6;
             list.addView(b,bp);
 
-            b.setOnClickListener(v -> showReader(s));
+            b.setOnClickListener(v->{
+                animate(b);
+                goToPage(pageFor(s.number,1));
+            });
         }
 
         scroll.addView(list);
@@ -200,56 +253,202 @@ public class MainActivity extends Activity {
         ));
 
         setContentView(root);
+        animate(title);
     }
 
-    void showReader(Surah s) {
-        LinearLayout root = page();
+    int compare(int s1,int a1,int s2,int a2) {
+        if(s1!=s2) return s1-s2;
+        return a1-a2;
+    }
 
-        Button back = makeButton("‹  فهرس السور");
-        root.addView(back);
-        back.setOnClickListener(v -> showSurahs());
+    int pageFor(int surah,int ayah) {
+        int result=1;
 
-        TextView title = makeText(
-            "سورة " + s.name,27,green
+        for(PageStart p:pages) {
+            if(compare(p.surah,p.ayah,surah,ayah)<=0)
+                result=p.page;
+            else
+                break;
+        }
+        return result;
+    }
+
+    void goToPage(int page) {
+        page=Math.max(1,Math.min(604,page));
+        showReader(page);
+    }
+
+    void showReader(int page) {
+        if(page<1 || page>604) return;
+
+        PageStart start=pages.get(page-1);
+
+        PageStart end=null;
+        if(page<604) end=pages.get(page);
+
+        LinearLayout whole=new LinearLayout(this);
+        whole.setOrientation(LinearLayout.HORIZONTAL);
+        whole.setBackgroundColor(cream);
+        whole.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        LinearLayout side=new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        side.setPadding(5,12,5,12);
+        side.setBackground(shape(green,16));
+
+        Button save=sideButton("★","حفظ");
+        Button jump=sideButton("↧","صفحة");
+        Button prev=sideButton("↑","السابق");
+        Button next=sideButton("↓","التالي");
+
+        side.addView(save);
+        side.addView(jump);
+        side.addView(prev);
+        side.addView(next);
+
+        whole.addView(side,new LinearLayout.LayoutParams(76,-1));
+
+        LinearLayout main=new LinearLayout(this);
+        main.setOrientation(LinearLayout.VERTICAL);
+        main.setPadding(7,7,7,7);
+
+        Button back=button("‹ الفهرس");
+        main.addView(back);
+        back.setOnClickListener(v->showSurahs());
+
+        TextView title=text(
+            "صفحة "+page+" من 604",22,green
         );
-        LinearLayout.LayoutParams tp =
-            new LinearLayout.LayoutParams(-1,-2);
-        tp.topMargin = 20;
-        root.addView(title,tp);
+        main.addView(title);
 
-        if (s.number != 1 && s.number != 9) {
-            TextView basmala = makeText(
-                "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                23,green
-            );
-            LinearLayout.LayoutParams bp =
-                new LinearLayout.LayoutParams(-1,-2);
-            bp.topMargin = 25;
-            root.addView(basmala,bp);
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(5,12,5,25);
+
+        int lastSurah=-1;
+        int displayed=0;
+
+        for(Surah s:surahs) {
+            for(Verse verse:s.verses) {
+                boolean afterStart=
+                    compare(s.number,verse.number,
+                        start.surah,start.ayah)>=0;
+
+                boolean beforeEnd=end==null ||
+                    compare(s.number,verse.number,
+                        end.surah,end.ayah)<0;
+
+                if(afterStart && beforeEnd) {
+                    if(lastSurah!=s.number) {
+                        TextView heading=text(
+                            "سورة "+s.name,21,gold
+                        );
+                        heading.setPadding(4,15,4,10);
+                        content.addView(heading);
+                        lastSurah=s.number;
+                    }
+
+                    TextView ayah=text(verse.text,24,green);
+                    ayah.setPadding(7,12,7,5);
+                    content.addView(ayah);
+
+                    TextView number=text(
+                        "۞ "+verse.number+" ۞",14,gold
+                    );
+                    content.addView(number);
+                    displayed++;
+                }
+            }
         }
 
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout verses = new LinearLayout(this);
-        verses.setOrientation(LinearLayout.VERTICAL);
-        verses.setPadding(5,15,5,20);
-
-        for (Verse v : s.verses) {
-            TextView ayah = makeText(v.text,25,green);
-            ayah.setGravity(Gravity.CENTER);
-            ayah.setPadding(8,18,8,8);
-            verses.addView(ayah);
-
-            TextView number = makeText(
-                "۞ " + v.number + " ۞",15,gold
-            );
-            verses.addView(number);
+        if(displayed==0) {
+            content.addView(text(
+                "لم يتم العثور على آيات لهذه الصفحة",
+                17,Color.RED
+            ));
         }
 
-        scroll.addView(verses);
-        root.addView(scroll,new LinearLayout.LayoutParams(
+        scroll.addView(content);
+        main.addView(scroll,new LinearLayout.LayoutParams(
             -1,0,1
         ));
 
-        setContentView(root);
+        whole.addView(main,new LinearLayout.LayoutParams(
+            0,-1,1
+        ));
+
+        setContentView(whole);
+
+        save.setOnClickListener(v->{
+            prefs.edit().putInt("page",page).apply();
+            Toast.makeText(
+                this,"تم حفظ الصفحة "+page,
+                Toast.LENGTH_SHORT
+            ).show();
+        });
+
+        jump.setOnClickListener(v->pageDialog(page));
+
+        prev.setEnabled(page>1);
+        next.setEnabled(page<604);
+
+        prev.setOnClickListener(v->goToPage(page-1));
+        next.setOnClickListener(v->goToPage(page+1));
+
+        animate(content);
+    }
+
+    Button sideButton(String symbol,String label) {
+        Button b=button(symbol+"\n"+label);
+        b.setTextColor(gold);
+        b.setTextSize(13);
+        b.setMinHeight(62);
+        b.setPadding(1,4,1,4);
+        b.setBackground(shape(dark,13));
+
+        LinearLayout.LayoutParams p=
+            new LinearLayout.LayoutParams(-1,66);
+        p.bottomMargin=9;
+        b.setLayoutParams(p);
+        return b;
+    }
+
+    void pageDialog(int current) {
+        EditText input=new EditText(this);
+        input.setInputType(2);
+        input.setHint("رقم الصفحة من 1 إلى 604");
+        input.setText(String.valueOf(current));
+
+        new AlertDialog.Builder(this)
+            .setTitle("الانتقال إلى صفحة")
+            .setView(input)
+            .setNegativeButton("إلغاء",null)
+            .setPositiveButton("انتقال",(d,w)->{
+                try {
+                    int n=Integer.parseInt(
+                        input.getText().toString().trim()
+                    );
+
+                    if(n>=1 && n<=604)
+                        goToPage(n);
+                    else
+                        Toast.makeText(
+                            this,"اختر صفحة من 1 إلى 604",
+                            Toast.LENGTH_SHORT
+                        ).show();
+                } catch(Exception e) {
+                    Toast.makeText(
+                        this,"أدخل رقم صفحة صحيحًا",
+                        Toast.LENGTH_SHORT
+                    ).show();
+                }
+            }).show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        showHome();
     }
 }
