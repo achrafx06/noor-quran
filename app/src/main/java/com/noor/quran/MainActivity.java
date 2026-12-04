@@ -278,54 +278,35 @@ public class MainActivity extends Activity {
         showReader(page);
     }
 
+
     void showReader(int page) {
         if(page<1 || page>604) return;
 
         PageStart start=pages.get(page-1);
-
-        PageStart end=null;
-        if(page<604) end=pages.get(page);
-
-        LinearLayout whole=new LinearLayout(this);
-        whole.setOrientation(LinearLayout.HORIZONTAL);
-        whole.setBackgroundColor(cream);
-        whole.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-
-        LinearLayout side=new LinearLayout(this);
-        side.setOrientation(LinearLayout.VERTICAL);
-        side.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        side.setPadding(5,12,5,12);
-        side.setBackground(shape(green,16));
-
-        Button save=sideButton("★","حفظ");
-        Button jump=sideButton("↧","صفحة");
-        Button prev=sideButton("↑","السابق");
-        Button next=sideButton("↓","التالي");
-
-        side.addView(save);
-        side.addView(jump);
-        side.addView(prev);
-        side.addView(next);
-
-        whole.addView(side,new LinearLayout.LayoutParams(76,-1));
+        PageStart end=page<604 ? pages.get(page) : null;
 
         LinearLayout main=new LinearLayout(this);
         main.setOrientation(LinearLayout.VERTICAL);
-        main.setPadding(7,7,7,7);
+        main.setPadding(8,8,8,8);
+        main.setBackgroundColor(cream);
+        main.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        Button back=button("‹ الفهرس");
-        main.addView(back);
-        back.setOnClickListener(v->showSurahs());
+        LinearLayout header=new LinearLayout(this);
+        header.setGravity(Gravity.CENTER);
+        header.setPadding(8,10,8,10);
+        header.setBackground(shape(green,18));
 
-        TextView title=text(
-            "صفحة "+page,22,green
-        );
-        main.addView(title);
+        TextView title=text("صفحة "+page,20,gold);
+        header.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        main.addView(header);
 
         ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(5,12,5,25);
+        content.setPadding(8,15,8,25);
+        content.setBackgroundColor(cream);
 
         int lastSurah=-1;
         int displayed=0;
@@ -362,9 +343,7 @@ public class MainActivity extends Activity {
             }
 
             if(paragraph.length()>0) {
-                TextView ayat=text(
-                    paragraph.toString(),24,green
-                );
+                TextView ayat=text(paragraph.toString(),24,green);
                 ayat.setGravity(Gravity.RIGHT);
                 ayat.setTextDirection(View.TEXT_DIRECTION_RTL);
                 ayat.setLineSpacing(12,1.15f);
@@ -381,87 +360,107 @@ public class MainActivity extends Activity {
         }
 
         scroll.addView(content);
-        main.addView(scroll,new LinearLayout.LayoutParams(
-            -1,0,1
-        ));
+        main.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
-        whole.addView(main,new LinearLayout.LayoutParams(
-            0,-1,1
-        ));
+        LinearLayout toolbar=new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.CENTER);
+        toolbar.setPadding(2,8,2,5);
+        toolbar.setBackground(shape(green,18));
 
-        setContentView(whole);
+        Button save=readerButton("★\nحفظ علامة");
+        Button saved=readerButton("↩\nالانتقال للعلامة");
+        Button pagesButton=readerButton("▤\nالصفحات");
+        Button juzButton=readerButton("۞\nالأجزاء");
+        Button index=readerButton("☰\nالفهرس");
 
-        // إخفاء أدوات القراءة حتى يضغط المستخدم على الشاشة
-        side.setVisibility(View.GONE);
+        Button[] buttons={save,saved,pagesButton,juzButton,index};
+        for(Button b:buttons) {
+            LinearLayout.LayoutParams bp=
+                new LinearLayout.LayoutParams(0,65,1);
+            bp.setMargins(2,0,2,0);
+            toolbar.addView(b,bp);
+        }
 
-        final float[] touchStart = new float[2];
+        main.addView(toolbar);
 
-        View.OnTouchListener readingTouch =
-            new View.OnTouchListener() {
-                @Override
-                public boolean onTouch(View v, android.view.MotionEvent event) {
-                    if(event.getAction()==MotionEvent.ACTION_DOWN) {
-                        touchStart[0]=event.getX();
-                        touchStart[1]=event.getY();
-                        return false;
-                    }
-
-                    if(event.getAction()==MotionEvent.ACTION_UP) {
-                        float dx=event.getX()-touchStart[0];
-                        float dy=event.getY()-touchStart[1];
-
-                        if(Math.abs(dx)>80 && Math.abs(dx)>Math.abs(dy)) {
-                            if(dx<0) {
-                                if(page<604) goToPage(page+1);
-                            } else {
-                                if(page>1) goToPage(page-1);
-                            }
-                        } else if(Math.abs(dx)<20 && Math.abs(dy)<20) {
-                            side.setVisibility(
-                                side.getVisibility()==View.VISIBLE
-                                    ? View.GONE : View.VISIBLE
-                            );
-                        }
-                    }
-                    return false;
-                }
-            };
-
-        scroll.setOnTouchListener(readingTouch);
-        content.setOnTouchListener(readingTouch);
-
+        setContentView(main);
 
         save.setOnClickListener(v->{
-            prefs.edit().putInt("page",page).apply();
-            Toast.makeText(
-                this,"تم حفظ الصفحة "+page,
+            prefs.edit().putInt("bookmark_page",page).apply();
+            Toast.makeText(this,"تم حفظ العلامة",Toast.LENGTH_SHORT).show();
+        });
+
+        saved.setOnClickListener(v->{
+            int mark=prefs.getInt("bookmark_page",-1);
+            if(mark>=1 && mark<=604) goToPage(mark);
+            else Toast.makeText(
+                this,"لا توجد علامة محفوظة",
                 Toast.LENGTH_SHORT
             ).show();
         });
 
-        jump.setOnClickListener(v->pageDialog(page));
+        pagesButton.setOnClickListener(v->pageDialog(page));
 
-        prev.setEnabled(page>1);
-        next.setEnabled(page<604);
+        juzButton.setOnClickListener(v->
+            new AlertDialog.Builder(this)
+                .setTitle("الأجزاء")
+                .setMessage("فهرس الأجزاء غير متوفر في بيانات التطبيق الحالية.")
+                .setPositiveButton("حسنًا",null)
+                .show()
+        );
 
-        prev.setOnClickListener(v->goToPage(page-1));
-        next.setOnClickListener(v->goToPage(page+1));
+        index.setOnClickListener(v->showSurahs());
 
-        animate(content);
+        final float[] down={0,0};
+
+        View.OnTouchListener swipe=new View.OnTouchListener() {
+            public boolean onTouch(View v, MotionEvent e) {
+                if(e.getAction()==MotionEvent.ACTION_DOWN) {
+                    down[0]=e.getX();
+                    down[1]=e.getY();
+                    return true;
+                }
+
+                if(e.getAction()==MotionEvent.ACTION_UP) {
+                    float dx=e.getX()-down[0];
+                    float dy=e.getY()-down[1];
+
+                    if(Math.abs(dx)>75 && Math.abs(dx)>Math.abs(dy)) {
+                        if(dx<0 && page<604) {
+                            goToPage(page+1);
+                        } else if(dx>0 && page>1) {
+                            goToPage(page-1);
+                        }
+                        return true;
+                    }
+                }
+                return true;
+            }
+        };
+
+        scroll.setOnTouchListener(swipe);
+        content.setOnTouchListener(swipe);
+
+        main.setTranslationX(35);
+        main.setAlpha(0.8f);
+        main.animate()
+            .translationX(0)
+            .alpha(1f)
+            .setDuration(220)
+            .start();
     }
 
-    Button sideButton(String symbol,String label) {
-        Button b=button(symbol+"\n"+label);
+    Button readerButton(String value) {
+        Button b=new Button(this);
+        b.setText(value);
+        b.setTextSize(11);
         b.setTextColor(gold);
-        b.setTextSize(13);
-        b.setMinHeight(62);
-        b.setPadding(1,4,1,4);
+        b.setAllCaps(false);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(1,2,1,2);
+        b.setMinWidth(0);
         b.setBackground(shape(dark,13));
-
-        LinearLayout.LayoutParams p=
-            new LinearLayout.LayoutParams(-1,66);
-        p.bottomMargin=9;
-        b.setLayoutParams(p);
         return b;
     }
 
