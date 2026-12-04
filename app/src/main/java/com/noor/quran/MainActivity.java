@@ -401,12 +401,13 @@ public class MainActivity extends Activity {
         scroll.setOnTouchListener(swipe);
         content.setOnTouchListener(swipe);
 
-        main.setTranslationX(35);
-        main.setAlpha(0.8f);
+        main.setTranslationX(90);
+        main.setAlpha(0.45f);
         main.animate()
             .translationX(0)
             .alpha(1f)
-            .setDuration(220)
+            .setDuration(360)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator())
             .start();
     }
 
@@ -460,9 +461,10 @@ public class MainActivity extends Activity {
                     row.setTextColor(Color.rgb(15, 105, 65));
                     row.setPadding(pad, pad, pad, pad * 2);
                 } else {
-                    row.setTextSize(page == 1 ? 25 : 20);
+                    row.setTextSize(page == 1 ? 30 : 29);
                     row.setTextColor(Color.rgb(20, 75, 48));
-                    row.setPadding(pad, pad, pad, pad);
+                    row.setLineSpacing(3, 1.08f);
+                    row.setPadding(pad, pad * 2, pad, pad * 2);
                 }
 
                 row.setLayoutParams(new LinearLayout.LayoutParams(
