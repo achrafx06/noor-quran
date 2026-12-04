@@ -311,56 +311,9 @@ public class MainActivity extends Activity {
         int lastSurah=-1;
         int displayed=0;
 
-        for(Surah surah:surahs) {
-            StringBuilder paragraph=new StringBuilder();
+                loadPageLayout(page,content);
 
-            for(Verse verse:surah.verses) {
-                boolean afterStart=
-                    compare(surah.number,verse.number,
-                        start.surah,start.ayah)>=0;
-
-                boolean beforeEnd=end==null ||
-                    compare(surah.number,verse.number,
-                        end.surah,end.ayah)<0;
-
-                if(afterStart && beforeEnd) {
-                    if(lastSurah!=-1 && lastSurah!=surah.number) {
-                        TextView heading=text(
-                            "سورة "+surah.name,21,gold
-                        );
-                        heading.setPadding(4,15,4,10);
-                        content.addView(heading);
-                    }
-
-                    paragraph.append(verse.text)
-                        .append("  ۞")
-                        .append(verse.number)
-                        .append("۞  ");
-
-                    lastSurah=surah.number;
-                    displayed++;
-                }
-            }
-
-            if(paragraph.length()>0) {
-                TextView ayat=text(paragraph.toString(),24,green);
-                ayat.setGravity(Gravity.RIGHT);
-                ayat.setTextDirection(View.TEXT_DIRECTION_RTL);
-                ayat.setLineSpacing(12,1.15f);
-                ayat.setPadding(7,12,7,18);
-                content.addView(ayat);
-            }
-        }
-
-        if(displayed==0) {
-            content.addView(text(
-                "لم يتم العثور على آيات لهذه الصفحة",
-                17,Color.RED
-            ));
-        }
-
-        scroll.addView(content);
-        main.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        
 
         LinearLayout toolbar=new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
@@ -449,6 +402,77 @@ public class MainActivity extends Activity {
             .alpha(1f)
             .setDuration(220)
             .start();
+    }
+
+
+    void loadPageLayout(int page, LinearLayout content) {
+        content.removeAllViews();
+        content.setGravity(Gravity.CENTER_VERTICAL);
+
+        try {
+            String number = (page < 10 ? "00" : page < 100 ? "0" : "") + page;
+            String file = "quran/layout/page-" + number + ".json";
+
+            java.io.InputStream in = getAssets().open(file);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            in.close();
+
+            org.json.JSONObject data =
+                new org.json.JSONObject(new String(out.toByteArray(), "UTF-8"));
+            org.json.JSONArray lines = data.getJSONArray("lines");
+
+            int pad = (int)(getResources().getDisplayMetrics().density * 5);
+
+            for (int i = 0; i < lines.length(); i++) {
+                org.json.JSONObject line = lines.getJSONObject(i);
+                String type = line.optString("type", "text");
+                String value = line.optString("text", "");
+
+                if ("basmala".equals(type)) {
+                    value = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ";
+                }
+                if (value.trim().isEmpty()) continue;
+
+                TextView row = new TextView(this);
+                row.setText(value);
+                row.setGravity(Gravity.CENTER);
+                row.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+                row.setTextDirection(View.TEXT_DIRECTION_RTL);
+                row.setIncludeFontPadding(false);
+                row.setTypeface(Typeface.SERIF);
+
+                if ("surah-header".equals(type)) {
+                    row.setTextSize(21);
+                    row.setTypeface(Typeface.SERIF, Typeface.BOLD);
+                    row.setTextColor(Color.rgb(180, 135, 45));
+                    row.setPadding(pad, pad * 2, pad, pad);
+                } else if ("basmala".equals(type)) {
+                    row.setTextSize(23);
+                    row.setTextColor(Color.rgb(15, 105, 65));
+                    row.setPadding(pad, pad, pad, pad * 2);
+                } else {
+                    row.setTextSize(page == 1 ? 25 : 20);
+                    row.setTextColor(Color.rgb(20, 75, 48));
+                    row.setPadding(pad, pad, pad, pad);
+                }
+
+                row.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ));
+                content.addView(row);
+            }
+
+        } catch (Exception e) {
+            TextView error = new TextView(this);
+            error.setText("تعذر تحميل تخطيط الصفحة " + page + "\n" + e.getMessage());
+            error.setTextColor(Color.RED);
+            error.setGravity(Gravity.CENTER);
+            content.addView(error);
+        }
     }
 
     Button readerButton(String value) {
