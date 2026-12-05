@@ -150,6 +150,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         getWindow().setStatusBarColor(green);
         getWindow().setNavigationBarColor(green);
@@ -159,7 +160,12 @@ public class MainActivity extends Activity {
         try {
             loadQuran();
             loadPages();
-            showHome();
+            int lastPage = prefs.getInt("page", 1);
+            if (prefs.contains("page") && lastPage >= 1 && lastPage <= 604) {
+                showReader(lastPage);
+            } else {
+                showHome();
+            }
         } catch(Exception e) {
             TextView error=text(
                 "تعذر تحميل بيانات المصحف:\n"+e.getMessage(),
@@ -281,6 +287,7 @@ public class MainActivity extends Activity {
 
     void showReader(int page) {
         if(page<1 || page>604) return;
+        prefs.edit().putInt("page",page).apply();
 
         PageStart start=pages.get(page-1);
         PageStart end=page<604 ? pages.get(page) : null;
