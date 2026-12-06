@@ -619,8 +619,6 @@ public class MainActivity extends Activity {
             }).show();
     }
 
-    @Override
-
     void setupTilt() {
         if (sensorManager == null)
             sensorManager = (android.hardware.SensorManager)
@@ -709,6 +707,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
     public void onBackPressed() {
         showHome();
     }
