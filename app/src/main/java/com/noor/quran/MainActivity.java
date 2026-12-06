@@ -23,6 +23,10 @@ public class MainActivity extends Activity {
     ArrayList<Surah> surahs=new ArrayList<>();
     ArrayList<PageStart> pages=new ArrayList<>();
     android.content.SharedPreferences prefs;
+    Typeface uthmanicFont;
+    ParallaxDrawable readingBackground;
+    android.hardware.SensorManager sensorManager;
+    android.hardware.SensorEventListener tiltListener;
 
     static class Surah {
         String name;
@@ -313,7 +317,19 @@ public class MainActivity extends Activity {
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(8,15,8,25);
-        content.setBackgroundColor(cream);
+        try {
+            if (readingBackground == null) {
+                Bitmap bitmap = BitmapFactory.decodeStream(
+                    getAssets().open("images/reading-bg.jpg")
+                );
+                readingBackground = new ParallaxDrawable(bitmap);
+                readingBackground.setAlpha(65);
+            }
+            content.setBackground(readingBackground);
+            setupTilt();
+        } catch (Exception e) {
+            content.setBackgroundColor(cream);
+        }
 
         int lastSurah=-1;
         int displayed=0;
@@ -332,7 +348,7 @@ public class MainActivity extends Activity {
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER);
         toolbar.setPadding(2,8,2,5);
-        toolbar.setBackground(shape(green,18));
+        toolbar.setBackgroundColor(Color.TRANSPARENT);
 
         Button save=readerButton("★\nحفظ علامة");
         Button saved=readerButton("↩\nالانتقال للعلامة");
@@ -344,8 +360,25 @@ public class MainActivity extends Activity {
         for(Button b:buttons) {
             LinearLayout.LayoutParams bp=
                 new LinearLayout.LayoutParams(0,65,1);
-            bp.setMargins(2,0,2,0);
+            bp.setMargins(3,0,3,0);
             toolbar.addView(b,bp);
+
+            android.graphics.drawable.GradientDrawable glass =
+                new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{
+                        Color.argb(115,105,165,139),
+                        Color.argb(75,31,105,87),
+                        Color.argb(205,4,40,34)
+                    }
+                );
+            float d=getResources().getDisplayMetrics().density;
+            glass.setCornerRadius(18*d);
+            glass.setStroke(Math.max(1,(int)(1.2f*d)),Color.argb(175,214,181,104));
+            b.setBackground(glass);
+            b.setElevation(7*d);
+            b.setTextColor(Color.rgb(226,197,125));
+            b.setPadding(2,3,2,3);
         }
 
         main.addView(toolbar);
@@ -444,9 +477,20 @@ public class MainActivity extends Activity {
         row.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         row.setTextDirection(View.TEXT_DIRECTION_RTL);
         row.setIncludeFontPadding(false);
-        row.setTypeface(Typeface.SERIF);
+        if (uthmanicFont == null) {
+            try {
+                uthmanicFont = Typeface.createFromAsset(
+                    getAssets(), "fonts/UthmanicHafs.ttf"
+                );
+            } catch (Exception e) {
+                uthmanicFont = Typeface.SERIF;
+            }
+        }
+        row.setTypeface(uthmanicFont);
         row.setTextSize(page == 1 ? 30 : 29);
         row.setTextColor(Color.rgb(20, 75, 48));
+        row.setShadowLayer(1.0f,0f,1.0f,Color.argb(65,8,67,45));
+        row.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         row.setLineSpacing(3, 1.08f);
         row.setPadding(pad, pad * 2, pad, pad * 2);
         content.addView(row, new LinearLayout.LayoutParams(-1, -2));
@@ -576,6 +620,95 @@ public class MainActivity extends Activity {
     }
 
     @Override
+
+    void setupTilt() {
+        if (sensorManager == null)
+            sensorManager = (android.hardware.SensorManager)
+                getSystemService(SENSOR_SERVICE);
+
+        if (tiltListener == null) {
+            tiltListener = new android.hardware.SensorEventListener() {
+                public void onSensorChanged(android.hardware.SensorEvent e) {
+                    if (readingBackground == null) return;
+                    float x = Math.max(-1f, Math.min(1f, e.values[0] / 9.8f));
+                    float y = Math.max(-1f, Math.min(1f, e.values[1] / 9.8f));
+                    readingBackground.setOffset(-x * 7f, y * 7f);
+                }
+                public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
+            };
+        }
+
+        android.hardware.Sensor sensor = sensorManager.getDefaultSensor(
+            android.hardware.Sensor.TYPE_ACCELEROMETER
+        );
+        if (sensor != null) {
+            sensorManager.unregisterListener(tiltListener);
+            sensorManager.registerListener(
+                tiltListener, sensor,
+                android.hardware.SensorManager.SENSOR_DELAY_UI
+            );
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (sensorManager != null && tiltListener != null)
+            sensorManager.unregisterListener(tiltListener);
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (readingBackground != null) setupTilt();
+    }
+
+    class ParallaxDrawable extends Drawable {
+        Bitmap bitmap;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        float dx, dy;
+        int opacity = 255;
+
+        ParallaxDrawable(Bitmap b) { bitmap = b; }
+
+        void setOffset(float x, float y) {
+            dx = x;
+            dy = y;
+            invalidateSelf();
+        }
+
+        public void draw(Canvas canvas) {
+            if (bitmap == null) return;
+            Rect b = getBounds();
+            float scale = Math.max(
+                (float)b.width() / bitmap.getWidth(),
+                (float)b.height() / bitmap.getHeight()
+            ) * 1.06f;
+            float w = bitmap.getWidth() * scale;
+            float h = bitmap.getHeight() * scale;
+            float left = (b.width() - w) / 2f + dx;
+            float top = (b.height() - h) / 2f + dy;
+            paint.setAlpha(opacity);
+            canvas.drawBitmap(bitmap, null,
+                new RectF(b.left + left, b.top + top,
+                          b.left + left + w, b.top + top + h), paint);
+        }
+
+        public void setAlpha(int a) {
+            opacity = a;
+            invalidateSelf();
+        }
+
+        public void setColorFilter(android.graphics.ColorFilter f) {
+            paint.setColorFilter(f);
+            invalidateSelf();
+        }
+
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
     public void onBackPressed() {
         showHome();
     }
